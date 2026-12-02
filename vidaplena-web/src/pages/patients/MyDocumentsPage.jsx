@@ -351,19 +351,27 @@ export default function MyDocumentsPage() {
         </div>
     );
 
+    // Nombre de quien ingresó, arriba de todo: así sabe que está viendo su propio expediente.
+    const nombreBeneficiario = [patientProfile?.nombres, patientProfile?.ap_paterno, patientProfile?.ap_materno]
+        .filter(Boolean)
+        .join(' ');
+
     return (
         <div className="min-h-screen bg-gray-50 font-sans">
-            <nav className="bg-vida-primary text-white p-4 shadow-md flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                    <div className="bg-white/20 p-2 rounded-lg"><FileText size={24} /></div>
-                    <div>
-                        <h1 className="font-bold text-lg leading-tight">Portal del Beneficiario</h1>
+            <nav className="bg-vida-primary text-white p-4 shadow-md flex justify-between items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="bg-white/20 p-2 rounded-lg shrink-0"><FileText size={24} /></div>
+                    <div className="min-w-0">
+                        <p className="text-xs text-white/80">Portal del Beneficiario</p>
+                        <h1 className="font-bold text-lg leading-tight break-words">
+                            {nombreBeneficiario || 'Portal del Beneficiario'}
+                        </h1>
                         <p className="text-xs text-white/80">
                             Estado: <span className="font-bold text-yellow-300">{patientStatus}</span>
                         </p>
                     </div>
                 </div>
-                <button onClick={handleLogout} className="text-white/80 hover:text-white flex items-center gap-2 text-sm font-medium">
+                <button onClick={handleLogout} className="shrink-0 text-white/80 hover:text-white flex items-center gap-2 text-sm font-medium">
                     <LogOut size={18} /> Salir
                 </button>
             </nav>

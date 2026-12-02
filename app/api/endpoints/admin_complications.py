@@ -6,15 +6,20 @@ from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
 
 from app import models, schemas
+from app.api import deps
 from app.db import get_db
 
 router = APIRouter()
 
 # --- Endpoints para ComplicationType ---
+# Leer el catálogo es público (no tiene datos de beneficiarios); crearlo, cambiarlo o borrarlo es solo del
+# SUPER_ADMIN. Antes las tres escrituras no pedían sesión: cualquiera desde internet podía modificar el catálogo.
 
 @router.post("/", response_model=schemas.ComplicationTypeResponse, status_code=status.HTTP_201_CREATED)
 async def create_complication_type(
-    comp_type: schemas.ComplicationTypeCreate, db: AsyncSession = Depends(get_db)
+    comp_type: schemas.ComplicationTypeCreate,
+    db: AsyncSession = Depends(get_db),
+    _admin: models.User = Depends(deps.get_current_super_user),
 ):
     # Verificar si el código ya existe
     query = select(models.ComplicationType).where(models.ComplicationType.code == comp_type.code)
@@ -49,7 +54,10 @@ async def get_complication_type_by_code(code: str, db: AsyncSession = Depends(ge
 
 @router.put("/{code}", response_model=schemas.ComplicationTypeResponse)
 async def update_complication_type(
-    code: str, comp_type_update: schemas.ComplicationTypeUpdate, db: AsyncSession = Depends(get_db)
+    code: str,
+    comp_type_update: schemas.ComplicationTypeUpdate,
+    db: AsyncSession = Depends(get_db),
+    _admin: models.User = Depends(deps.get_current_super_user),
 ):
     query = select(models.ComplicationType).where(models.ComplicationType.code == code)
     result = await db.execute(query)
@@ -79,7 +87,11 @@ async def update_complication_type(
         raise HTTPException(status_code=500, detail="Error al actualizar tipo de complicación")
 
 @router.delete("/{code}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_complication_type(code: str, db: AsyncSession = Depends(get_db)):
+async def delete_complication_type(
+    code: str,
+    db: AsyncSession = Depends(get_db),
+    _admin: models.User = Depends(deps.get_current_super_user),
+):
     query = select(models.ComplicationType).where(models.ComplicationType.code == code)
     result = await db.execute(query)
     db_comp_type = result.scalars().first()

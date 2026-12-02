@@ -348,6 +348,29 @@ describe('Sin conexión', () => {
   });
 });
 
+describe('Portal del beneficiario', () => {
+  it('muestra arriba el nombre de quien ingresó', async () => {
+    auth.value = { user: { role: 'PACIENTE' }, loading: false, logout: vi.fn() };
+    const noEncontrado = (url) =>
+      new AxiosError('404', 'ERR_BAD_REQUEST', { url }, null, { status: 404, data: {}, headers: {}, config: {} });
+    vi.spyOn(client, 'get').mockImplementation(async (url) => {
+      if (url === '/patients/me') {
+        return { data: { id: 7, ci: '1234567', nombres: 'Rosa', ap_paterno: 'Mamani', ap_materno: 'Quispe', estado: 'ACTIVO' } };
+      }
+      if (url.startsWith('/contributions') || url.includes('deliveries') || url.includes('notices')) return { data: [] };
+      throw noEncontrado(url);
+    });
+    render(
+      <MemoryRouter initialEntries={['/mi-portal']}>
+        <MyDocumentsPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rosa Mamani Quispe' })).toBeInTheDocument();
+    expect(screen.getByText('Portal del Beneficiario')).toBeInTheDocument();
+  });
+});
+
 describe('Portal sin datos', () => {
   it('si no puede traer su información muestra «Intentar de nuevo» y no un expediente a medias', async () => {
     auth.value = { user: { role: 'PACIENTE' }, loading: false, logout: vi.fn() };

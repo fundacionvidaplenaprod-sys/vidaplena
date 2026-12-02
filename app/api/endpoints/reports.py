@@ -113,7 +113,8 @@ async def calcular_morosos(db: AsyncSession, periodo: str, depto: str | None = N
 @router.get("/population", summary="Estadísticas de Beneficiarios")
 async def get_population_stats(
     db: AsyncSession = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user),
+    # Solo el personal: los totales de la Fundación no son para los beneficiarios (ver test_api_access.py).
+    current_user: models.User = Depends(deps.get_current_staff_user),
 ):
     """
     Cuántos beneficiarios hay por estado y cuántos son morosos del mes anterior.
@@ -247,7 +248,8 @@ async def get_morosos_report(
 @router.get("/inventory", summary="Estado del Stock de Donaciones")
 async def get_inventory_stats(
     db: AsyncSession = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user),
+    # Solo el personal: los totales de la Fundación no son para los beneficiarios (ver test_api_access.py).
+    current_user: models.User = Depends(deps.get_current_staff_user),
 ):
     """
     Responde: ¿Qué medicamentos se están acabando?
