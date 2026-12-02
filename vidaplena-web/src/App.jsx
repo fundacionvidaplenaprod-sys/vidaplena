@@ -17,6 +17,9 @@ import DashboardHome from './pages/dashboard/DashboardHome';
 import DonationsWarehousePage from './pages/warehouse/DonationsWarehousePage';
 import ReportsPage from './pages/reports/ReportsPage';
 import LandingPage from './pages/LandingPage';
+import AppEntry from './pages/AppEntry';
+import OfflineNotice from './components/pwa/OfflineNotice';
+import { isStandalone } from './utils/appMode';
 import DirectorDeliveryPage from './pages/director/DirectorDeliveryPage';
 import AppointmentBookingPage from './pages/appointments/AppointmentBookingPage';
 import DoctorAgendaPage from './pages/admin/DoctorAgendaPage';
@@ -35,9 +38,12 @@ function App() {
   return (
     // ✅ 2. ENVUELVE TODO EL CONTENIDO CON AUTHPROVIDER
     <AuthProvider>
+      <OfflineNotice />
       <Routes>
         {/* 1. Landing, Login y Redirección Inicial */}
-        <Route path="/" element={<LandingPage />} />
+        {/* Abierta desde el ícono del teléfono, la app entra por /app (portal o login), nunca por la página pública. */}
+        <Route path="/" element={isStandalone() ? <Navigate to="/app" replace /> : <LandingPage />} />
+        <Route path="/app" element={<AppEntry />} />
         <Route path="/login" element={<LoginPage />} />
 
         {/* 2. ZONA ADMIN (El Dashboard) */}

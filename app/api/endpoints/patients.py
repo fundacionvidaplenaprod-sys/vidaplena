@@ -3,7 +3,7 @@ import uuid
 import random
 import string
 from typing import List, Optional
-from datetime import date, timedelta
+from datetime import date
 import textwrap
 import hashlib
 from app.core.config import settings
@@ -28,7 +28,7 @@ from reportlab.lib.enums import TA_JUSTIFY, TA_CENTER, TA_LEFT
 from app import models, schemas
 from app.api import deps
 from app.db import get_db
-from app.core.security import hash_password, create_access_token
+from app.core.security import access_token_lifetime, create_access_token, hash_password
 from app.core.firebase import upload_file_to_firebase, delete_file_from_firebase_by_url
 from app.core.text_normalize import normalize_name
 
@@ -738,8 +738,7 @@ async def self_register_patient(
             raise HTTPException(status_code=400, detail="El CI del Tutor ya está registrado.")
         raise HTTPException(status_code=500, detail=f"Error creando el registro: {str(e)}")
 
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(subject=db_user.id, expires_delta=access_token_expires)
+    access_token = create_access_token(subject=db_user.id, expires_delta=access_token_lifetime("PACIENTE"))
     return {"access_token": access_token, "token_type": "bearer"}
 
 

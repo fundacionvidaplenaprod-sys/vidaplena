@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 // 👇 AQUÍ ESTÁ LA CLAVE: Subimos 2 niveles (../../)
 import { useAuth } from '../../context/AuthContext';
@@ -10,18 +10,48 @@ import logoVidaPlena from '../../assets/logo.png'; // Asegúrate que esta ruta s
 // Interruptor del registro de beneficiarios (ver constants/features.js): con
 // `false` este enlace se oculta y la ruta /registro-beneficiario muestra un aviso.
 import { AUTOREGISTRO_HABILITADO } from '../../constants/features';
+import { AVISO_SESION } from '../../api/axios';
+import InstallAppPrompt from '../../components/pwa/InstallAppPrompt';
+import { isStandalone } from '../../utils/appMode';
+
+// Motivo por el que se cerró la sesión (vencida, cuenta desactivada…), que deja api/axios.js al volver al login.
+function leerAvisoSesion() {
+    try {
+        return sessionStorage.getItem(AVISO_SESION) || '';
+    } catch {
+        return '';
+    }
+}
+
+function mensajeDeError(error) {
+    if (!error?.response) return 'No se pudo conectar. Revise su conexión a internet e intente de nuevo.';
+    if (error.response.status === 403 && error.response.data?.detail) return error.response.data.detail;
+    return 'Correo electrónico o contraseña incorrectos.';
+}
 
 export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loginError, setLoginError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [avisoSesion, setAvisoSesion] = useState(leerAvisoSesion);
+    // Dentro de la app instalada (beneficiarios) no se muestran los accesos del personal.
+    const enLaApp = isStandalone();
     const { register, handleSubmit, formState: { errors } } = useForm();
     const { login } = useAuth();
     const navigate = useNavigate();
 
+    useEffect(() => {
+        try {
+            sessionStorage.removeItem(AVISO_SESION); // el aviso se muestra una sola vez
+        } catch {
+            // sin almacenamiento
+        }
+    }, []);
+
     const onSubmit = async (data) => {
         try {
             setLoginError('');
+            setAvisoSesion('');
             setIsLoading(true);
             // 1. Login (Tu AuthContext ya maneja la lógica de pedir usuario si falta)
             await login(data);
@@ -33,7 +63,7 @@ export default function LoginPage() {
 
         } catch (error) {
             console.error("Error en Login:", error);
-            setLoginError('Correo electrónico o contraseña incorrectos.');
+            setLoginError(mensajeDeError(error));
             // No es necesario alert si ya tienes toast, pero por seguridad:
             // alert("Error al iniciar sesión."); 
         } finally {
@@ -66,10 +96,20 @@ export default function LoginPage() {
                     <h2 className="hidden md:block text-3xl font-bold text-vida-primary mb-2">Iniciar Sesión</h2>
                     <p className="hidden md:block text-gray-500 mb-8">Ingresa tus credenciales para acceder.</p>
 
+                    {avisoSesion && (
+                        <p role="status" className="mb-6 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-3">
+                            {avisoSesion}
+                        </p>
+                    )}
+
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
                         <Input
                             label="Correo Electrónico"
                             type="email"
+                            inputMode="email"
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            spellCheck={false}
                             icon={<Mail size={20} />}
                             {...register("email", { required: "Requerido" })}
                             error={errors.email}
@@ -78,6 +118,7 @@ export default function LoginPage() {
                         <Input
                             label="Contraseña"
                             type={showPassword ? "text" : "password"}
+                            autoComplete="current-password"
                             icon={<Lock size={20} />}
                             {...register("password", { required: "Requerido" })}
                             error={errors.password}
@@ -120,16 +161,20 @@ export default function LoginPage() {
                             </div>
                         )}
 
-                        <div className="mt-3 text-center">
-                            <button
-                                type="button"
-                                onClick={() => navigate('/directora')}
-                                className="text-sm font-medium text-gray-400 hover:text-vida-primary transition-colors underline"
-                            >
-                                Acceso rápido: Módulo de Directora
-                            </button>
-                        </div>
+                        {!enLaApp && (
+                            <div className="mt-3 text-center">
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/directora')}
+                                    className="text-sm font-medium text-gray-400 hover:text-vida-primary transition-colors underline"
+                                >
+                                    Acceso rápido: Módulo de Directora
+                                </button>
+                            </div>
+                        )}
                     </form>
+
+                    <InstallAppPrompt className="mt-8" />
                 </div>
             </div>
         </div>

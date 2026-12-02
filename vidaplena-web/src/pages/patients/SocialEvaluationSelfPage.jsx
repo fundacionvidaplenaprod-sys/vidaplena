@@ -1086,6 +1086,14 @@ export default function SocialEvaluationSelfPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 to-blue-50 py-10 px-4">
       <div className="max-w-2xl mx-auto">
+        {/* En la app del teléfono no hay barra del navegador: siempre hay cómo volver al portal. */}
+        <button
+          type="button"
+          onClick={() => navigate('/mi-portal')}
+          className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:text-blue-900"
+        >
+          <span aria-hidden="true">←</span> Volver a mi portal
+        </button>
         <div className="mb-6">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
             Evaluación Socioeconómica

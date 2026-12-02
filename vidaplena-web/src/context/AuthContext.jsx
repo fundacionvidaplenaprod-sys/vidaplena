@@ -1,6 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import client from '../api/axios';
-import { toast } from 'react-hot-toast'; // Para alertas bonitas
 
 const AuthContext = createContext();
 
@@ -15,6 +14,14 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // Cerrar sesión (se declara antes de usarla al verificar la sesión guardada)
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setUser(null);
+    setIsAuthenticated(false);
+  };
+
   // 1. Verificar si ya hay sesión al abrir la app
   useEffect(() => {
     const checkLogin = async () => {
@@ -26,9 +33,22 @@ export const AuthProvider = ({ children }) => {
           setUser(data);
           setIsAuthenticated(true);
         } catch (error) {
-          // Si el token expiró o es inválido
-          console.error("Sesión expirada");
-          logout();
+          if (error?.response) {
+            // El servidor respondió (sesión vencida, cuenta desactivada…): se cierra la sesión.
+            logout();
+          } else {
+            // Sin internet (la app del teléfono puede abrirse sin conexión): se mantiene la sesión guardada.
+            let cached = null;
+            try {
+              cached = JSON.parse(localStorage.getItem('user') || 'null');
+            } catch {
+              cached = null;
+            }
+            if (cached) {
+              setUser(cached);
+              setIsAuthenticated(true);
+            }
+          }
         }
       }
       setLoading(false);
@@ -77,14 +97,6 @@ const login = async (data) => { // 👈 CAMBIO AQUÍ: Recibimos un objeto 'data'
     throw error;
   }
 };
-
-  // 3. Función de Logout
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setUser(null);
-    setIsAuthenticated(false);
-  };
 
   return (
     <AuthContext.Provider value={{ user, login, logout, isAuthenticated, loading }}>

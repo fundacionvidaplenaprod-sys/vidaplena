@@ -16,6 +16,18 @@ reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
 )
 
+SESION_TERMINADA = "Su sesión terminó. Ingrese de nuevo."
+CUENTA_DESACTIVADA = "Su cuenta está desactivada. Comuníquese con la Fundación."
+
+
+def _sesion_terminada(detail: str = SESION_TERMINADA) -> HTTPException:
+    """401: el token venció, no es válido, su usuario ya no existe o la cuenta está desactivada. El portal (y la
+    app del teléfono) cierra la sesión y vuelve al login con este mensaje; los permisos que faltan son 403."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED, detail=detail, headers={"WWW-Authenticate": "Bearer"}
+    )
+
+
 async def get_current_user(
     db: AsyncSession = Depends(get_db),
     token: str = Depends(reusable_oauth2)
@@ -29,10 +41,7 @@ async def get_current_user(
         )
         token_data = schemas.TokenData(**payload)
     except (JWTError, ValidationError):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="No se pudieron validar las credenciales",
-        )
+        raise _sesion_terminada()
     
     # El 'sub' del token es el ID del usuario (string)
     query = select(models.User).where(models.User.id == int(token_data.sub))
@@ -40,8 +49,8 @@ async def get_current_user(
     user = result.scalars().first()
     
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
-    
+        raise _sesion_terminada()
+
     return user
 
 def get_current_active_user(
@@ -51,7 +60,7 @@ def get_current_active_user(
     Verifica que el usuario no esté bloqueado/inactivo.
     """
     if current_user.estado != "ACTIVO":
-        raise HTTPException(status_code=400, detail="Usuario inactivo")
+        raise _sesion_terminada(CUENTA_DESACTIVADA)
     return current_user
 
 # --- AQUÍ ESTÁ LA FUNCIÓN QUE FALTABA ---

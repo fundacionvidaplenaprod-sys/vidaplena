@@ -30,7 +30,8 @@ Se comunican por HTTP (Axios) consumiendo endpoints JSON. La seguridad se gestio
 - **Estilos**: Tailwind CSS 3 (colores de marca en `tailwind.config.js`: `vida-primary`, `vida-main`, etc.).
 - **Navegación**: `react-router-dom` 7.
 - **Formularios**: `react-hook-form`.
-- **API**: `axios` con interceptor de token.
+- **API**: `axios` con interceptor de token; si la API responde 401 (sesión vencida o cuenta desactivada) cierra la sesión y vuelve al login con el motivo (`src/api/axios.js`).
+- **App instalable (PWA)**: `vite-plugin-pwa` (ver «App del beneficiario en el teléfono»).
 - **UI**: `lucide-react` (iconos), `react-hot-toast` (alertas).
 - **Exportación**: `jspdf` + `jspdf-autotable` (PDF) y `xlsx` (Excel).
 
@@ -99,6 +100,17 @@ Seis roles, con la restricción declarada en `CheckConstraint` sobre `users.role
 | `PACIENTE` | Portal del beneficiario. |
 
 Las dependencias de `app/api/deps.py` (`get_current_super_user`, `get_current_departmental_viewer`, `get_current_staff_user`, etc.) aplican estos límites en cada endpoint.
+
+**Sesión**: el login (`/login/access-token`, correo y contraseña; la del beneficiario es su carnet, la de un menor el carnet del tutor) entrega un JWT que dura **30 días para `PACIENTE`** (`PATIENT_ACCESS_TOKEN_EXPIRE_DAYS`, para la app del teléfono) y **2 horas para el personal** (`ACCESS_TOKEN_EXPIRE_MINUTES`); ver `security.access_token_lifetime`. Token vencido o inválido, usuario borrado o cuenta desactivada → **401** con el motivo («Su sesión terminó. Ingrese de nuevo.» / «Su cuenta está desactivada…»); desactivar la cuenta en Usuarios corta en el acto una sesión abierta. Una cuenta desactivada no puede ingresar (403 con el motivo, solo si la contraseña es correcta); con el mismo correo y clave (tutor con varios hijos) ingresa a la cuenta activa. Los permisos que faltan siguen siendo 403.
+
+### App del beneficiario en el teléfono (PWA)
+El portal se instala como app desde Chrome (Android) o Safari (iPhone), sin tiendas: ícono «Vida Plena» en la pantalla de inicio, pantalla completa y vertical. Se actualiza sola con cada publicación en Vercel.
+- **Manifiesto y service worker**: `vite.config.js` (`vite-plugin-pwa` 1.3.0, `generateSW`). Íconos en `public/icons/` generados del logo completo (`icon-192/512`, `icon-maskable-512` con margen para el recorte de Android, `apple-touch-icon` para iPhone, `favicon-64`). `index.html` lleva las etiquetas del iPhone; `vercel.json` sirve `sw.js`, `registerSW.js` y el manifiesto sin caché.
+- **Caché**: guarda solo la parte visual (JS, CSS, íconos). Las páginas se piden primero a internet (`NetworkFirst`, 6 s) y el `index.html` guardado solo se usa sin conexión; la API (otro dominio) y los archivos de Firebase nunca pasan por el caché. Cada versión nueva toma el control al instante (`skipWaiting` + `clientsClaim`) sin recargar la página abierta.
+- **Entrada `/app`** (`start_url`, `pages/AppEntry.jsx`): con la sesión abierta va a `/mi-portal` (personal: `/dashboard`); sin sesión, al login. Abierta como app, `/` lleva a `/app` (nunca la página pública) y el login oculta el acceso de la Directora.
+- **Sin internet**: la sesión guardada se mantiene (`AuthContext` solo la cierra si el servidor la rechaza), arriba aparece «Sin conexión a internet» (`components/pwa/OfflineNotice.jsx`) y el portal muestra «No se pudo cargar su información» con «Intentar de nuevo» en vez de un expediente a medias.
+- **Invitación a instalar** (`components/pwa/InstallAppPrompt.jsx`, en el portal y el login; solo en teléfonos): Android → botón «Instalar» cuando Chrome lo ofrece (`utils/installPrompt.js` guarda el aviso desde el arranque); iPhone → pasos Compartir → «Agregar a pantalla de inicio»; navegador interno de Facebook/WhatsApp/Instagram → pide abrir en Chrome o Safari. No aparece dentro de la app; «Ahora no» la oculta 30 días.
+- **Login**: `autocomplete` de usuario y contraseña (el teléfono puede recordarlos), aviso del motivo al volver por sesión terminada, «Su cuenta está desactivada…» y «No se pudo conectar…» sin internet. La evaluación social tiene «Volver a mi portal» arriba (en el iPhone la app no tiene botón «atrás»).
 
 ### Gestión de Usuarios (`/dashboard/usuarios`)
 Exclusiva de `SUPER_ADMIN`. La tabla `users` mezcla al personal de la fundación (una decena de cuentas) con las cuentas de beneficiarios (más de un centenar, creciendo con cada autorregistro), por lo que la pantalla los separa:
@@ -319,7 +331,7 @@ Migraciones `20261024_000001` y `20261025_000001` (**hay que correr `alembic upg
 
 ## 6. Estado de las Pruebas Automatizadas
 
-**459 pruebas (458 pasan)** en lo que está en `main` (el trabajo del almacén agrega `test_warehouse_distribution.py` —ingreso, igualdad con el reporte, intercambios, consolidación, packing lists de cada reparto, búsqueda de un beneficiario en el historial y aviso en el portal al consolidar, con número de lote, fecha de entrega y las fotos del beneficiario con su revisión— y `test_warehouse_swaps.py` —reglas de los intercambios, sin base— y `test_insulin_photos.py` —fotos de control sin reparto, su historial y su revisión—, y reescribe `test_donations_deliveries.py` para las boletas del portal). Con el almacén: **770 pruebas, 768 pasan**; los 2 fallos se detallan más abajo. Ejecutar con `.venv/Scripts/python.exe -m pytest -q`.
+**459 pruebas (458 pasan)** en lo que está en `main` (el trabajo del almacén agrega `test_warehouse_distribution.py` —ingreso, igualdad con el reporte, intercambios, consolidación, packing lists de cada reparto, búsqueda de un beneficiario en el historial y aviso en el portal al consolidar, con número de lote, fecha de entrega y las fotos del beneficiario con su revisión— y `test_warehouse_swaps.py` —reglas de los intercambios, sin base— y `test_insulin_photos.py` —fotos de control sin reparto, su historial y su revisión—, y reescribe `test_donations_deliveries.py` para las boletas del portal). Con el almacén y la sesión de la app del teléfono (`test_session_lifetime.py`): **780 pruebas, 778 pasan**; los 2 fallos se detallan más abajo. Ejecutar con `.venv/Scripts/python.exe -m pytest -q`.
 
 ### Cómo corre la suite (importante)
 
@@ -335,6 +347,7 @@ Migraciones `20261024_000001` y `20261025_000001` (**hay que correr `alembic upg
 
 | Archivo | Tests | Qué cubre |
 |---|---:|---|
+| `test_session_lifetime.py` | 10 | Sesión de 30 días del beneficiario y 2 horas del personal, 401 con el motivo cuando vence, el token no es válido o la cuenta se desactivó, y cuenta desactivada sin ingreso (con el mismo correo y clave entra a la activa) |
 | `test_social_evaluation.py` | 104 | Motor CFNR, ramas de categorización, anti-fraude, cumplimiento legal |
 | `test_contribution_amounts.py` | 3 | Reporte de aportes por monto: cuántos pagan cada monto y cuántos están exonerados (por vulnerabilidad y por cargo), sin sumar inactivos ni pendientes, registro asistido aparte, filtro por departamento sin tildes y acceso solo de personal |
 | `test_departmental_roles.py` | 48 | Permisos por departamento, entregas, correcciones y visibilidad de tratamientos |
@@ -373,7 +386,7 @@ Migraciones `20261024_000001` y `20261025_000001` (**hay que correr `alembic upg
 
 ### Pruebas del frontend (vitest + jsdom)
 
-`npx vitest run` desde `vidaplena-web/`. **112 pruebas: 111 pasan, 1 falla** (la preexistente de `RegisterPatientPage`), incluidas las del almacén (`warehouseDistribution.test.jsx`: matriz, intercambio, consolidación con fecha de entrega e indicaciones, quién vio el aviso, ingreso, exportación con la fecha de entrega y el historial con sus filtros, packing lists y búsqueda de un beneficiario) y el registro de entrega de insulina en el portal (`insulinDeliveryRecord.test.jsx`: las boletas anteriores debajo del aviso, fecha de entrega, número de lote, el texto «del … al …», las fotos de control a la vista aunque no haya reparto, su subida y cómo ve su revisión; en `warehouseDistribution.test.jsx`, la revisión de las fotos una tras otra en la pestaña «Fotos» y desde el reparto; `compressImage.test.js`: cómo se achican las fotos).
+`npx vitest run` desde `vidaplena-web/`. **133 pruebas: 132 pasan, 1 falla** (la preexistente de `RegisterPatientPage`), incluidas las de la app del teléfono (`appInstalable.test.jsx`: invitación a instalar en Android, iPhone y navegadores internos, «Ahora no», entrada `/app`, sesión terminada y su aviso en el login, aviso sin conexión y portal sin datos; `authSession.test.jsx`: la sesión guardada se mantiene sin internet), las del almacén (`warehouseDistribution.test.jsx`: matriz, intercambio, consolidación con fecha de entrega e indicaciones, quién vio el aviso, ingreso, exportación con la fecha de entrega y el historial con sus filtros, packing lists y búsqueda de un beneficiario) y el registro de entrega de insulina en el portal (`insulinDeliveryRecord.test.jsx`: las boletas anteriores debajo del aviso, fecha de entrega, número de lote, el texto «del … al …», las fotos de control a la vista aunque no haya reparto, su subida y cómo ve su revisión; en `warehouseDistribution.test.jsx`, la revisión de las fotos una tras otra en la pestaña «Fotos» y desde el reparto; `compressImage.test.js`: cómo se achican las fotos).
 
 | Archivo | Tests | Qué cubre |
 |---|---:|---|

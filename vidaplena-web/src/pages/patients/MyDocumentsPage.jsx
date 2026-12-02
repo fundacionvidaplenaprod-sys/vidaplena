@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LogOut, UploadCloud, CheckCircle, FileText, Lock, Clock, Camera, Users, Download, AlertTriangle, Pill, Wallet, CalendarDays, HandCoins, ClipboardList } from 'lucide-react';
+import { LogOut, RefreshCw, WifiOff, UploadCloud, CheckCircle, FileText, Lock, Clock, Camera, Users, Download, AlertTriangle, Pill, Wallet, CalendarDays, HandCoins, ClipboardList } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/Button';
@@ -8,6 +8,7 @@ import { uploadDocument } from '../../api/patients';
 import { getMySocialEvaluation, getMyEvaluationEligibility } from '../../api/evaluations';
 import { VoluntaryContributionModal } from '../../components/patients/VoluntaryContributionModal';
 import InsulinDeliveryRecordSection from '../../components/patients/InsulinDeliveryRecordSection';
+import InstallAppPrompt from '../../components/pwa/InstallAppPrompt';
 import client from '../../api/axios';
 import { displayInsulinName } from '../../constants/insulins';
 
@@ -17,6 +18,9 @@ export default function MyDocumentsPage() {
     const [patientStatus, setPatientStatus] = useState('PENDIENTE_DOC');
     const [patientProfile, setPatientProfile] = useState(null);
     const [loading, setLoading] = useState(true);
+    // Sin internet o sin respuesta del servidor (la app del teléfono abre igual): no se muestra un expediente
+    // a medias, que parecería «pendiente de documentos», sino el aviso para intentar de nuevo.
+    const [loadError, setLoadError] = useState(false);
     const [observations, setObservations] = useState([]);
     const [contributions, setContributions] = useState([]);
     const [showContributionModal, setShowContributionModal] = useState(false);
@@ -145,7 +149,7 @@ export default function MyDocumentsPage() {
 
             } catch (error) {
                 console.error("Error cargando perfil:", error);
-                toast.error("Error al cargar datos del paciente");
+                setLoadError(true);
             } finally {
                 setLoading(false);
             }
@@ -253,6 +257,33 @@ export default function MyDocumentsPage() {
 
     if (loading) return <div className="p-10 text-center font-bold text-gray-500">Cargando expediente...</div>;
 
+    if (loadError) {
+        return (
+            <div className="min-h-screen bg-gray-50 font-sans">
+                <nav className="bg-vida-primary text-white p-4 shadow-md flex justify-between items-center">
+                    <h1 className="font-bold text-lg leading-tight">Portal del Beneficiario</h1>
+                    <button onClick={handleLogout} className="text-white/80 hover:text-white flex items-center gap-2 text-sm font-medium">
+                        <LogOut size={18} /> Salir
+                    </button>
+                </nav>
+                <main className="max-w-md mx-auto p-6 mt-10">
+                    <div role="alert" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center">
+                        <WifiOff size={40} className="mx-auto text-gray-400" aria-hidden="true" />
+                        <h2 className="mt-4 text-xl font-bold text-gray-800">No se pudo cargar su información</h2>
+                        <p className="mt-2 text-sm text-gray-600">Revise su conexión a internet e intente de nuevo.</p>
+                        <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-vida-main px-5 py-3 font-bold text-white shadow hover:bg-vida-hover"
+                        >
+                            <RefreshCw size={18} aria-hidden="true" /> Intentar de nuevo
+                        </button>
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
     const docLabelById = docs.reduce((acc, doc) => {
         acc[doc.id] = doc.label;
         return acc;
@@ -338,6 +369,7 @@ export default function MyDocumentsPage() {
             </nav>
 
             <main className="max-w-3xl mx-auto p-6 mt-8">
+                <InstallAppPrompt className="mb-6" />
                 {patientStatus === 'HABILITADO' && (
                     <>
                         <div className="grid md:grid-cols-3 gap-4 mb-6">

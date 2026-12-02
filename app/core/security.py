@@ -17,6 +17,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_bytes, hashed_bytes)
 
 # --- JWT (Lo nuevo) ---
+def access_token_lifetime(role: str | None) -> timedelta:
+    """Duración de la sesión: el beneficiario (PACIENTE) usa la app en su teléfono y su sesión dura
+    PATIENT_ACCESS_TOKEN_EXPIRE_DAYS; el personal sigue con ACCESS_TOKEN_EXPIRE_MINUTES."""
+    if role == "PACIENTE":
+        return timedelta(days=settings.PATIENT_ACCESS_TOKEN_EXPIRE_DAYS)
+    return timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+
 def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None) -> str:
     """
     Genera un JWT firmado con nuestra SECRET_KEY.

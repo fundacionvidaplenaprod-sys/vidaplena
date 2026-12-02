@@ -27,4 +27,41 @@ client.interceptors.request.use(
   }
 );
 
+// 3. SESIÓN TERMINADA
+// La API responde 401 cuando el token venció (2 horas el personal, 30 días el beneficiario en la app), no es válido
+// o la cuenta se desactivó. Se cierra la sesión guardada y, si estaba en una pantalla con sesión, vuelve al login,
+// que muestra el motivo. El 401 del propio login (correo o contraseña incorrectos) lo maneja el formulario.
+export const AVISO_SESION = 'vidaplena:aviso-sesion';
+const RUTAS_CON_SESION = ['/dashboard', '/mi-portal', '/mi-evaluacion-social', '/app'];
+// `irAlLogin` se puede reemplazar en las pruebas (jsdom no navega).
+export const sesion = { cerrando: false, irAlLogin: () => window.location.replace('/login') };
+
+export function terminarSesion(motivo) {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  try {
+    sessionStorage.setItem(AVISO_SESION, motivo || 'Su sesión terminó. Ingrese de nuevo.');
+  } catch {
+    // sin almacenamiento: el login se muestra sin el aviso
+  }
+  const ruta = window.location.pathname;
+  if (!sesion.cerrando && RUTAS_CON_SESION.some((r) => ruta === r || ruta.startsWith(`${r}/`))) {
+    sesion.cerrando = true; // varios pedidos pueden fallar a la vez: se redirige una sola vez
+    sesion.irAlLogin();
+  }
+}
+
+client.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const config = error?.config || {};
+    const conSesion = Boolean(config.headers?.Authorization);
+    const esLogin = String(config.url || '').includes('/login/access-token');
+    if (error?.response?.status === 401 && conSesion && !esLogin) {
+      terminarSesion(error.response.data?.detail);
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default client;
