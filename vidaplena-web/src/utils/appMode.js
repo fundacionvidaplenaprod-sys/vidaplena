@@ -1,5 +1,13 @@
 // Cómo se está usando el portal: como app instalada en el teléfono o en el navegador, y en qué teléfono.
 
+// La app instalada es solo para beneficiarios: el personal (super admin, registradores, evaluadores…) entra desde
+// el navegador. No es una medida de seguridad (las cuentas del personal funcionan igual en el navegador), sino
+// que la app del teléfono no abre el panel de administración.
+export const SOLO_BENEFICIARIOS =
+    'Esta app es solo para beneficiarios. El personal de la Fundación ingresa desde el navegador.';
+
+export const esBeneficiario = (user) => user?.role === 'PACIENTE';
+
 const ua = () => (typeof navigator === 'undefined' ? '' : navigator.userAgent || '');
 
 /** Abierto desde el ícono de la app (pantalla completa, sin barra del navegador). */

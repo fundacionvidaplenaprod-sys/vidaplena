@@ -15,7 +15,8 @@ client.interceptors.request.use(
     // Leemos el token FRESCO del localStorage cada vez
     const token = localStorage.getItem('token');
     
-    if (token) {
+    // Si la petición ya trae su token (el login lo revisa antes de guardarlo), se respeta.
+    if (token && !config.headers.Authorization) {
       // Si existe, lo inyectamos en la cabecera
       config.headers.Authorization = `Bearer ${token}`;
     }

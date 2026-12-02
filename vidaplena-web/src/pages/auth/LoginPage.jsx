@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 // 👇 AQUÍ ESTÁ LA CLAVE: Subimos 2 niveles (../../)
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Mail, Lock, LogIn } from 'lucide-react';
@@ -12,7 +12,7 @@ import logoVidaPlena from '../../assets/logo.png'; // Asegúrate que esta ruta s
 import { AUTOREGISTRO_HABILITADO } from '../../constants/features';
 import { AVISO_SESION } from '../../api/axios';
 import InstallAppPrompt from '../../components/pwa/InstallAppPrompt';
-import { isStandalone } from '../../utils/appMode';
+import { SOLO_BENEFICIARIOS, isStandalone } from '../../utils/appMode';
 
 // Motivo por el que se cerró la sesión (vencida, cuenta desactivada…), que deja api/axios.js al volver al login.
 function leerAvisoSesion() {
@@ -24,6 +24,7 @@ function leerAvisoSesion() {
 }
 
 function mensajeDeError(error) {
+    if (error?.code === 'SOLO_BENEFICIARIOS') return SOLO_BENEFICIARIOS;
     if (!error?.response) return 'No se pudo conectar. Revise su conexión a internet e intente de nuevo.';
     if (error.response.status === 403 && error.response.data?.detail) return error.response.data.detail;
     return 'Correo electrónico o contraseña incorrectos.';
@@ -33,8 +34,10 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loginError, setLoginError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [avisoSesion, setAvisoSesion] = useState(leerAvisoSesion);
-    // Dentro de la app instalada (beneficiarios) no se muestran los accesos del personal.
+    const location = useLocation();
+    // Motivo al llegar: sesión cerrada (api/axios.js) o, dentro de la app, una sesión del personal (pages/AppEntry.jsx).
+    const [avisoSesion, setAvisoSesion] = useState(() => leerAvisoSesion() || location.state?.aviso || '');
+    // La app instalada es solo para beneficiarios: no muestra los accesos del personal ni los deja entrar.
     const enLaApp = isStandalone();
     const { register, handleSubmit, formState: { errors } } = useForm();
     const { login } = useAuth();
@@ -53,13 +56,11 @@ export default function LoginPage() {
             setLoginError('');
             setAvisoSesion('');
             setIsLoading(true);
-            // 1. Login (Tu AuthContext ya maneja la lógica de pedir usuario si falta)
-            await login(data);
+            // En la app, una cuenta del personal no entra (AuthContext ni guarda su sesión).
+            await login(data, { soloBeneficiarios: enLaApp });
 
-            // 2. Redirección directa al Dashboard
-            // (Ahí el DashboardHome se encargará de repartir a Admins o Pacientes)
-            console.log("✅ Login exitoso. Entrando al dashboard...");
-            navigate('/dashboard', { replace: true });
+            // En la app, directo al portal; en el navegador, DashboardHome reparte a cada uno según su rol.
+            navigate(enLaApp ? '/mi-portal' : '/dashboard', { replace: true });
 
         } catch (error) {
             console.error("Error en Login:", error);

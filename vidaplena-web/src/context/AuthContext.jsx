@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import client from '../api/axios';
+import { SOLO_BENEFICIARIOS, esBeneficiario } from '../utils/appMode';
 
 const AuthContext = createContext();
 
@@ -56,11 +57,11 @@ export const AuthProvider = ({ children }) => {
     checkLogin();
   }, []);
 
-// 2. Función de Login CORREGIDA
-const login = async (data) => { // 👈 CAMBIO AQUÍ: Recibimos un objeto 'data'
+// 2. Login. Con `soloBeneficiarios` (la app instalada en el teléfono) una cuenta del personal no entra:
+// se revisa el rol con el token nuevo ANTES de guardarlo, así no se pisa ninguna sesión guardada.
+const login = async (data, { soloBeneficiarios = false } = {}) => {
   try {
-    // Desestructuramos para sacar email y password del objeto
-    const { email, password } = data; 
+    const { email, password } = data;
 
     const formData = new URLSearchParams();
     formData.append('username', email); // FastAPI usa 'username'
@@ -69,21 +70,17 @@ const login = async (data) => { // 👈 CAMBIO AQUÍ: Recibimos un objeto 'data'
     const res = await client.post('/login/access-token', formData, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
     });
+    const { access_token } = res.data;
 
-    const { access_token, user } = res.data; // A veces el backend ya devuelve el user aquí
-    
-    // Guardamos token
-    localStorage.setItem('token', access_token);
-    
-    // Si el backend NO devuelve el usuario en el login, lo pedimos aparte:
-    // (Si tu backend ya devuelve 'user' junto con el token, usa ese. Si no, deja esta línea)
-    let userData = user;
-    if (!userData) {
-       const userRes = await client.get('/users/me');
-       userData = userRes.data;
+    const { data: userData } = await client.get('/users/me', {
+      headers: { Authorization: `Bearer ${access_token}` }
+    });
+    if (soloBeneficiarios && !esBeneficiario(userData)) {
+      throw Object.assign(new Error(SOLO_BENEFICIARIOS), { code: 'SOLO_BENEFICIARIOS' });
     }
-    
-    // Guardamos usuario en Storage y Estado
+
+    // Guardamos token, usuario en Storage y Estado
+    localStorage.setItem('token', access_token);
     localStorage.setItem('user', JSON.stringify(userData));
     setUser(userData);
     setIsAuthenticated(true);

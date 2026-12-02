@@ -19,6 +19,7 @@ import ReportsPage from './pages/reports/ReportsPage';
 import LandingPage from './pages/LandingPage';
 import AppEntry from './pages/AppEntry';
 import OfflineNotice from './components/pwa/OfflineNotice';
+import SoloEnElNavegador from './components/pwa/SoloEnElNavegador';
 import { isStandalone } from './utils/appMode';
 import DirectorDeliveryPage from './pages/director/DirectorDeliveryPage';
 import AppointmentBookingPage from './pages/appointments/AppointmentBookingPage';
@@ -46,8 +47,8 @@ function App() {
         <Route path="/app" element={<AppEntry />} />
         <Route path="/login" element={<LoginPage />} />
 
-        {/* 2. ZONA ADMIN (El Dashboard) */}
-        <Route path="/dashboard" element={<DashboardLayout />}>
+        {/* 2. ZONA ADMIN (El Dashboard). Solo en el navegador: la app del teléfono es solo para beneficiarios. */}
+        <Route path="/dashboard" element={<SoloEnElNavegador><DashboardLayout /></SoloEnElNavegador>}>
           {/* El Portero (index) decide a dónde vas */}
           <Route index element={<DashboardHome />} />
 
@@ -86,7 +87,7 @@ function App() {
         <Route path="/agendar-cita" element={<AppointmentBookingPage />} />
 
         {/* 4. ZONA DIRECTORA (Ruta oculta con PIN local) */}
-        <Route path="/directora" element={<DirectorDeliveryPage />} />
+        <Route path="/directora" element={<SoloEnElNavegador><DirectorDeliveryPage /></SoloEnElNavegador>} />
 
         {/* 4. Error 404 */}
         <Route path="*" element={<div className="p-10 text-center"><h1>404 - Página no encontrada</h1></div>} />

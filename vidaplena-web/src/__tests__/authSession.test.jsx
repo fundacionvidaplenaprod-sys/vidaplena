@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { AxiosError } from 'axios';
 import { AuthProvider, useAuth } from '../context/AuthContext';
@@ -51,5 +51,66 @@ describe('Sesión guardada al abrir la app', () => {
     abrirApp();
     expect(await screen.findByText('con sesión: ana.nueva@correo.com')).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/users/me');
+  });
+});
+
+describe('Login', () => {
+  let auth;
+  function Capturar() {
+    auth = useAuth();
+    return null;
+  }
+
+  // El token nuevo trae la cuenta con la que se ingresa; el guardado, la sesión anterior del teléfono.
+  const servidorCon = (cuentaNueva) => {
+    api.post.mockResolvedValue({ data: { access_token: 'token-nuevo', token_type: 'bearer' } });
+    api.get.mockImplementation(async (_url, config) =>
+      config?.headers?.Authorization === 'Bearer token-nuevo'
+        ? { data: cuentaNueva }
+        : { data: { email: 'ana@correo.com', role: 'PACIENTE' } }
+    );
+  };
+
+  const abrir = async () => {
+    render(
+      <AuthProvider>
+        <Capturar />
+        <QuienEsta />
+      </AuthProvider>
+    );
+    await screen.findByText(/con sesión|sin sesión/);
+  };
+
+  it('desde la app, una cuenta del personal no entra y no se toca la sesión guardada', async () => {
+    servidorCon({ email: 'admin@vidaplena.org', role: 'SUPER_ADMIN' });
+    await abrir();
+
+    await expect(
+      act(() => auth.login({ email: 'admin@vidaplena.org', password: 'x' }, { soloBeneficiarios: true }))
+    ).rejects.toMatchObject({ code: 'SOLO_BENEFICIARIOS' });
+
+    expect(api.get).toHaveBeenCalledWith('/users/me', { headers: { Authorization: 'Bearer token-nuevo' } });
+    expect(localStorage.getItem('token')).toBe('token-de-30-dias');
+    expect(screen.getByText('con sesión: ana@correo.com')).toBeInTheDocument();
+  });
+
+  it('desde la app, el beneficiario entra y queda su sesión', async () => {
+    servidorCon({ email: 'luis@correo.com', role: 'PACIENTE' });
+    await abrir();
+
+    await act(() => auth.login({ email: 'luis@correo.com', password: '1234567' }, { soloBeneficiarios: true }));
+
+    expect(localStorage.getItem('token')).toBe('token-nuevo');
+    expect(screen.getByText('con sesión: luis@correo.com')).toBeInTheDocument();
+  });
+
+  it('en el navegador el personal sigue entrando', async () => {
+    servidorCon({ email: 'admin@vidaplena.org', role: 'SUPER_ADMIN' });
+    await abrir();
+
+    await act(() => auth.login({ email: 'admin@vidaplena.org', password: 'x' }));
+
+    expect(localStorage.getItem('token')).toBe('token-nuevo');
+    expect(screen.getByText('con sesión: admin@vidaplena.org')).toBeInTheDocument();
   });
 });

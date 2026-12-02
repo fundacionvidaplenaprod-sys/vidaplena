@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import InstallAppPrompt, { OCULTO_HASTA } from '../components/pwa/InstallAppPrompt';
 import OfflineNotice from '../components/pwa/OfflineNotice';
+import SoloEnElNavegador from '../components/pwa/SoloEnElNavegador';
 import AppEntry from '../pages/AppEntry';
 import LoginPage from '../pages/auth/LoginPage';
 import MyDocumentsPage from '../pages/patients/MyDocumentsPage';
@@ -134,6 +135,25 @@ describe('Entrada de la app (/app)', () => {
     expect(screen.getByText('panel')).toBeInTheDocument();
   });
 
+  it('en la app, una sesión del personal no abre el panel: va al login con el aviso', () => {
+    usarTelefono(UA.android, { standalone: true });
+    for (const role of ['SUPER_ADMIN', 'REGISTRADOR', 'EVALUADOR_SOCIAL']) {
+      auth.value = { user: { role }, loading: false, login: vi.fn() };
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/app']}>
+          <Routes>
+            <Route path="/app" element={<AppEntry />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/dashboard" element={<p>panel</p>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.queryByText('panel')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Esta app es solo para beneficiarios');
+      unmount();
+    }
+  });
+
   it('mientras verifica la sesión muestra el logo', () => {
     auth.value = { user: null, loading: true };
     abrir();
@@ -236,6 +256,81 @@ describe('Login', () => {
     auth.value = { user: null, loading: false, login: vi.fn() };
     abrirLogin();
     expect(screen.getByText(/Módulo de Directora/)).toBeInTheDocument();
+  });
+
+  const abrirLoginConDestinos = () =>
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/mi-portal" element={<p>portal</p>} />
+          <Route path="/dashboard" element={<p>panel</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('dentro de la app, una cuenta del personal no puede ingresar', async () => {
+    usarTelefono(UA.android, { standalone: true });
+    const login = vi.fn().mockRejectedValue(
+      Object.assign(new Error('solo beneficiarios'), { code: 'SOLO_BENEFICIARIOS' })
+    );
+    auth.value = { user: null, loading: false, login };
+    abrirLoginConDestinos();
+
+    ingresar();
+    expect(await screen.findByText(/Esta app es solo para beneficiarios/)).toBeInTheDocument();
+    expect(login).toHaveBeenCalledWith(expect.anything(), { soloBeneficiarios: true });
+    expect(screen.queryByText('panel')).not.toBeInTheDocument();
+  });
+
+  it('dentro de la app, el beneficiario entra directo a su portal', async () => {
+    usarTelefono(UA.android, { standalone: true });
+    const login = vi.fn().mockResolvedValue({ role: 'PACIENTE' });
+    auth.value = { user: null, loading: false, login };
+    abrirLoginConDestinos();
+
+    ingresar();
+    expect(await screen.findByText('portal')).toBeInTheDocument();
+  });
+
+  it('en el navegador el personal sigue ingresando a su panel', async () => {
+    const login = vi.fn().mockResolvedValue({ role: 'SUPER_ADMIN' });
+    auth.value = { user: null, loading: false, login };
+    abrirLoginConDestinos();
+
+    ingresar();
+    expect(await screen.findByText('panel')).toBeInTheDocument();
+    expect(login).toHaveBeenCalledWith(expect.anything(), { soloBeneficiarios: false });
+  });
+});
+
+describe('Pantallas del personal dentro de la app', () => {
+  const abrir = (ruta) =>
+    render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/app" element={<p>entrada de la app</p>} />
+          <Route path="/dashboard/*" element={<SoloEnElNavegador><p>panel</p></SoloEnElNavegador>} />
+          <Route path="/directora" element={<SoloEnElNavegador><p>directora</p></SoloEnElNavegador>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('desde la app, el panel y el módulo de la directora vuelven a la entrada de la app', () => {
+    usarTelefono(UA.android, { standalone: true });
+    for (const ruta of ['/dashboard', '/dashboard/usuarios', '/directora']) {
+      const { unmount } = abrir(ruta);
+      expect(screen.getByText('entrada de la app')).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('en el navegador se abren normalmente', () => {
+    const { unmount } = abrir('/dashboard/usuarios');
+    expect(screen.getByText('panel')).toBeInTheDocument();
+    unmount();
+    abrir('/directora');
+    expect(screen.getByText('directora')).toBeInTheDocument();
   });
 });
 
