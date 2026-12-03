@@ -6,7 +6,7 @@ from typing import List, Optional
 from datetime import date
 import textwrap
 import hashlib
-from app.core.config import settings
+from app.core.config import CLAVE_DE_EJEMPLO, settings
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Form, Query
 from fastapi.responses import StreamingResponse
 from fastapi.concurrency import run_in_threadpool
@@ -1871,8 +1871,7 @@ async def download_commitment_template(
 
     # 3. Generar Código de Integridad Determinista
     # Hacemos un hash de: ID + Monto + SecretKey
-    raw_str = f"{patient.id}-{int(committed_amount)}-{settings.SECRET_KEY}"
-    hash_suffix = hashlib.sha256(raw_str.encode()).hexdigest()[:4].upper()
+    hash_suffix = _firma_compromiso(patient.id, int(committed_amount), settings.SECRET_KEY)
     security_code = f"P{patient.id}-{int(committed_amount)}-{hash_suffix}"
 
     monto_str = f"{committed_amount:.2f}"
@@ -1976,6 +1975,11 @@ async def download_commitment_template(
     )
 
 
+def _firma_compromiso(patient_id: int, monto: int, clave: str) -> str:
+    """Firma del código de la Carta de Compromiso (P{id}-{monto}-{firma}): ID + monto + clave del servidor."""
+    return hashlib.sha256(f"{patient_id}-{monto}-{clave}".encode()).hexdigest()[:4].upper()
+
+
 @router.get("/validate-commitment-code/{code}")
 async def validate_commitment_code(
     code: str,
@@ -1996,11 +2000,10 @@ async def validate_commitment_code(
         monto = int(parts[1])
         provided_suffix = parts[2]
         
-        # Validar la firma matemática
-        raw_str = f"{patient_id}-{monto}-{settings.SECRET_KEY}"
-        expected_suffix = hashlib.sha256(raw_str.encode()).hexdigest()[:4].upper()
-        
-        if provided_suffix != expected_suffix:
+        # Validar la firma matemática. Las cartas impresas antes de que el servidor tuviera su clave privada se
+        # firmaron con la clave de ejemplo: siguen valiendo (además se compara el monto con el registrado).
+        firmas = {_firma_compromiso(patient_id, monto, clave) for clave in (settings.SECRET_KEY, CLAVE_DE_EJEMPLO)}
+        if provided_suffix not in firmas:
             raise HTTPException(status_code=400, detail="Código inválido o adulterado (Firma incorrecta).")
         
         # Buscar el paciente en la base de datos

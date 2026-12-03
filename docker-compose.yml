@@ -18,6 +18,8 @@ services:
     environment:
       - TZ=America/La_Paz
       - DATABASE_URL=postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      # Clave privada que firma las sesiones: va en el .env del servidor. Sin ella docker compose no arranca nada.
+      - "SECRET_KEY=${SECRET_KEY:?falta SECRET_KEY en el .env del servidor (generela con openssl rand -hex 32)}"
     depends_on:
       - db
     restart: always

@@ -1,5 +1,6 @@
-"""Sesión de la app del beneficiario: dura 30 días para PACIENTE y 2 horas para el personal; cuando vence, el token
-no es válido o la cuenta se desactivó, la API responde 401 para que el portal vuelva al login."""
+"""Sesión de la app del beneficiario: dura 6 meses para PACIENTE y se renueva cada vez que abre la app; el personal
+sigue con 2 horas y no la renueva. Cuando vence, el token no es válido o la cuenta se desactivó, la API responde 401
+para que el portal vuelva al login."""
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -33,14 +34,14 @@ async def _ingresar(client, user, password: str = "Clave2026!"):
 
 
 @pytest.mark.asyncio
-async def test_la_sesion_del_beneficiario_dura_30_dias(client, db_session):
+async def test_la_sesion_del_beneficiario_dura_6_meses(client, db_session):
     user = await _usuario(db_session, "PACIENTE")
 
     res = await _ingresar(client, user)
 
     assert res.status_code == 200, res.text
     vence = _vence_en(res.json()["access_token"])
-    assert timedelta(days=30) - timedelta(minutes=1) < vence <= timedelta(days=30)
+    assert timedelta(days=180) - timedelta(minutes=1) < vence <= timedelta(days=180)
 
 
 @pytest.mark.asyncio
@@ -87,7 +88,7 @@ async def test_un_token_alterado_o_de_un_usuario_borrado_tambien_cierra_la_sesio
 
 
 @pytest.mark.asyncio
-async def test_desactivar_la_cuenta_corta_la_sesion_abierta_de_30_dias(client, db_session):
+async def test_desactivar_la_cuenta_corta_la_sesion_abierta_del_beneficiario(client, db_session):
     user = await _usuario(db_session, "PACIENTE")
     token = (await _ingresar(client, user)).json()["access_token"]
     cabecera = {"Authorization": f"Bearer {token}"}
@@ -131,3 +132,47 @@ async def test_con_el_mismo_correo_y_clave_ingresa_a_la_cuenta_activa(client, db
     assert res.status_code == 200, res.text
     payload = jwt.decode(res.json()["access_token"], settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     assert payload["sub"] == str(activa.id)
+
+
+def _cabecera(user, vence_en: timedelta) -> dict:
+    return {"Authorization": f"Bearer {security.create_access_token(subject=user.id, expires_delta=vence_en)}"}
+
+
+@pytest.mark.asyncio
+async def test_al_abrir_la_app_el_beneficiario_renueva_su_sesion(client, db_session):
+    user = await _usuario(db_session, "PACIENTE")
+
+    # Le quedaba un día: al abrir la app vuelve a tener 6 meses.
+    res = await client.post("/login/refresh-token", headers=_cabecera(user, timedelta(days=1)))
+
+    assert res.status_code == 200, res.text
+    nuevo = res.json()["access_token"]
+    assert timedelta(days=180) - timedelta(minutes=1) < _vence_en(nuevo) <= timedelta(days=180)
+    me = await client.get("/users/me", headers={"Authorization": f"Bearer {nuevo}"})
+    assert me.status_code == 200 and me.json()["id"] == user.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["SUPER_ADMIN", "REGISTRADOR"])
+async def test_la_sesion_del_personal_no_se_renueva(client, db_session, role):
+    user = await _usuario(db_session, role)
+
+    res = await client.post("/login/refresh-token", headers=_cabecera(user, timedelta(minutes=30)))
+
+    assert res.status_code == 403
+    assert "access_token" not in res.text
+
+
+@pytest.mark.asyncio
+async def test_una_sesion_vencida_o_desactivada_no_se_renueva(client, db_session):
+    user = await _usuario(db_session, "PACIENTE")
+    vencida = await client.post("/login/refresh-token", headers=_cabecera(user, timedelta(seconds=-1)))
+    assert vencida.status_code == 401
+    assert vencida.json()["detail"] == "Su sesión terminó. Ingrese de nuevo."
+
+    desactivado = await _usuario(db_session, "PACIENTE", estado="INACTIVO")
+    res = await client.post("/login/refresh-token", headers=_cabecera(desactivado, timedelta(days=10)))
+    assert res.status_code == 401
+    assert res.json()["detail"] == "Su cuenta está desactivada. Comuníquese con la Fundación."
+
+    assert (await client.post("/login/refresh-token")).status_code == 401

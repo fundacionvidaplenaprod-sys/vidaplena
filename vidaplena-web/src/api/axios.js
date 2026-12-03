@@ -29,9 +29,10 @@ client.interceptors.request.use(
 );
 
 // 3. SESIÓN TERMINADA
-// La API responde 401 cuando el token venció (2 horas el personal, 30 días el beneficiario en la app), no es válido
-// o la cuenta se desactivó. Se cierra la sesión guardada y, si estaba en una pantalla con sesión, vuelve al login,
-// que muestra el motivo. El 401 del propio login (correo o contraseña incorrectos) lo maneja el formulario.
+// La API responde 401 cuando el token venció (2 horas el personal; el beneficiario, 6 meses sin abrir la app, que la
+// renueva cada vez), no es válido o la cuenta se desactivó: se cierra la sesión guardada y, si estaba en una pantalla
+// con sesión, vuelve al login, que muestra el motivo. Solo el 401 cierra la sesión: un error del servidor no.
+// El 401 del propio login (correo o contraseña incorrectos) lo maneja el formulario.
 export const AVISO_SESION = 'vidaplena:aviso-sesion';
 const RUTAS_CON_SESION = ['/dashboard', '/mi-portal', '/mi-evaluacion-social', '/app'];
 // `irAlLogin` se puede reemplazar en las pruebas (jsdom no navega).

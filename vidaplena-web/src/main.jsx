@@ -2,7 +2,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import { AuthProvider } from './context/AuthContext'; // <--- IMPORTANTE: Importar esto
 import './index.css';
 import { initInstallPrompt } from './utils/installPrompt';
 
@@ -12,10 +11,8 @@ initInstallPrompt();
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      {/* ENVUELVE LA APP AQUÍ para que el Login tenga acceso al contexto */}
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      {/* La sesión (AuthProvider) la pone App: una sola vez, así se revisa y renueva una sola vez al abrir. */}
+      <App />
     </BrowserRouter>
   </React.StrictMode>,
 );

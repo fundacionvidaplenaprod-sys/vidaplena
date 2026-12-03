@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app import models, schemas
-from app.api.deps import CUENTA_DESACTIVADA
+from app.api.deps import CUENTA_DESACTIVADA, get_current_active_user
 from app.core import security
 from app.db import get_db
 
@@ -45,3 +45,17 @@ async def login_access_token(
         "access_token": access_token,
         "token_type": "bearer",
     }
+
+
+@router.post("/login/refresh-token", response_model=schemas.Token)
+async def refresh_access_token(current_user: models.User = Depends(get_current_active_user)) -> Any:
+    """Renueva la sesión del beneficiario cada vez que abre la app o su portal: mientras la use no vuelve a ingresar
+    (solo si pasa PATIENT_ACCESS_TOKEN_EXPIRE_DAYS sin abrirla). Una sesión vencida, alterada o de una cuenta
+    desactivada no se renueva (401). La del personal no se renueva: en la web sigue durando 2 horas desde que ingresó."""
+    if current_user.role != "PACIENTE":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo la sesión del beneficiario se renueva.")
+    access_token = security.create_access_token(
+        subject=current_user.id,
+        expires_delta=security.access_token_lifetime(current_user.role),
+    )
+    return {"access_token": access_token, "token_type": "bearer"}

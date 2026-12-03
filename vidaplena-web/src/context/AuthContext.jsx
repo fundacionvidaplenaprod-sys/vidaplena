@@ -23,6 +23,20 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
   };
 
+  // El beneficiario renueva su sesión cada vez que abre la app o su portal: mientras la use no vuelve a ingresar.
+  // Si la renovación falla (sin internet, el servidor reiniciándose) sigue con la que tiene; un 401 lo maneja axios.
+  const renovarSesion = async (token) => {
+    try {
+      const { data } = await client.post('/login/refresh-token');
+      // Si mientras tanto tocó «Salir» o ingresó con otra cuenta, no se pisa nada.
+      if (data?.access_token && localStorage.getItem('token') === token) {
+        localStorage.setItem('token', data.access_token);
+      }
+    } catch {
+      // se mantiene la sesión actual
+    }
+  };
+
   // 1. Verificar si ya hay sesión al abrir la app
   useEffect(() => {
     const checkLogin = async () => {
@@ -31,14 +45,17 @@ export const AuthProvider = ({ children }) => {
         try {
           // Intentamos obtener los datos del usuario usando el token guardado
           const { data } = await client.get('/users/me');
+          localStorage.setItem('user', JSON.stringify(data));
           setUser(data);
           setIsAuthenticated(true);
+          if (esBeneficiario(data)) renovarSesion(token);
         } catch (error) {
-          if (error?.response) {
-            // El servidor respondió (sesión vencida, cuenta desactivada…): se cierra la sesión.
+          if (error?.response?.status === 401) {
+            // La API rechazó la sesión (venció, no es válida o la cuenta se desactivó): se cierra.
             logout();
           } else {
-            // Sin internet (la app del teléfono puede abrirse sin conexión): se mantiene la sesión guardada.
+            // Sin internet o el servidor falló un momento (por ejemplo mientras se actualiza): se mantiene la sesión
+            // guardada. La app del teléfono puede abrirse sin conexión.
             let cached = null;
             try {
               cached = JSON.parse(localStorage.getItem('user') || 'null');
