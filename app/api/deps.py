@@ -18,6 +18,10 @@ reusable_oauth2 = OAuth2PasswordBearer(
 
 SESION_TERMINADA = "Su sesión terminó. Ingrese de nuevo."
 CUENTA_DESACTIVADA = "Su cuenta está desactivada. Comuníquese con la Fundación."
+SESION_EN_OTRO_TELEFONO = (
+    "Su cuenta se abrió en otro teléfono y aquí se cerró la sesión. Si este es su teléfono, ingrese de nuevo; "
+    "si usted no fue, comuníquese con la Fundación."
+)
 
 
 def _sesion_terminada(detail: str = SESION_TERMINADA) -> HTTPException:
@@ -50,6 +54,13 @@ async def get_current_user(
     
     if not user:
         raise _sesion_terminada()
+
+    # El beneficiario tiene su sesión abierta en un solo teléfono: al ingresar en otro, la de aquí deja de valer.
+    # Un token de antes de esta regla (sin `sid`) vale mientras la cuenta no tenga sesión vigente; al renovarse
+    # recibe una, y desde ahí la del otro teléfono ya no entra.
+    if user.role == "PACIENTE" and user.session_id and token_data.sid != user.session_id:
+        raise _sesion_terminada(SESION_EN_OTRO_TELEFONO)
+    user.sesion_del_token = token_data.sid
 
     return user
 

@@ -184,6 +184,20 @@ describe('Sesión terminada', () => {
     expect(sesion.irAlLogin).toHaveBeenCalledTimes(1);
   });
 
+  // Un teléfono a la vez: si ingresaron con su cuenta en otro teléfono, al abrir la app aquí se cierra y dice por qué.
+  it('si su cuenta se abrió en otro teléfono, al renovar se cierra la sesión de este y muestra el motivo', async () => {
+    const motivo = 'Su cuenta se abrió en otro teléfono y aquí se cerró la sesión. Si este es su teléfono, ingrese de nuevo; si usted no fue, comuníquese con la Fundación.';
+    window.history.pushState({}, '', '/app');
+    localStorage.setItem('token', 'del-primer-telefono');
+    localStorage.setItem('user', '{"role":"PACIENTE"}');
+
+    await expect(client.post('/login/refresh-token', null, { adapter: respuesta401(motivo) })).rejects.toThrow();
+
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(sessionStorage.getItem(AVISO_SESION)).toBe(motivo);
+    expect(sesion.irAlLogin).toHaveBeenCalledTimes(1);
+  });
+
   it('en la página pública solo limpia la sesión guardada, sin llevar al login', async () => {
     localStorage.setItem('token', 'vencido');
     await expect(client.get('/users/me', { adapter: respuesta401('x') })).rejects.toThrow();

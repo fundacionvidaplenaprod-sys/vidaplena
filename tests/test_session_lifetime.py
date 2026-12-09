@@ -176,3 +176,63 @@ async def test_una_sesion_vencida_o_desactivada_no_se_renueva(client, db_session
     assert res.json()["detail"] == "Su cuenta está desactivada. Comuníquese con la Fundación."
 
     assert (await client.post("/login/refresh-token")).status_code == 401
+
+
+# --- Un teléfono a la vez ---------------------------------------------------------------------------------------
+
+OTRO_TELEFONO = "Su cuenta se abrió en otro teléfono"
+
+
+@pytest.mark.asyncio
+async def test_al_ingresar_en_otro_telefono_se_cierra_la_sesion_del_primero(client, db_session):
+    user = await _usuario(db_session, "PACIENTE")
+    primero = {"Authorization": f"Bearer {(await _ingresar(client, user)).json()['access_token']}"}
+    assert (await client.get("/users/me", headers=primero)).status_code == 200
+
+    segundo = {"Authorization": f"Bearer {(await _ingresar(client, user)).json()['access_token']}"}
+
+    assert (await client.get("/users/me", headers=segundo)).status_code == 200
+    res = await client.get("/users/me", headers=primero)
+    assert res.status_code == 401
+    assert res.json()["detail"].startswith(OTRO_TELEFONO)
+    # Tampoco puede renovarla para seguir dentro.
+    assert (await client.post("/login/refresh-token", headers=primero)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_renovar_mantiene_la_sesion_en_el_mismo_telefono(client, db_session):
+    user = await _usuario(db_session, "PACIENTE")
+    token = (await _ingresar(client, user)).json()["access_token"]
+
+    nuevo = (await client.post("/login/refresh-token", headers={"Authorization": f"Bearer {token}"})).json()
+
+    cabecera = {"Authorization": f"Bearer {nuevo['access_token']}"}
+    assert (await client.get("/users/me", headers=cabecera)).status_code == 200
+    sid = lambda t: jwt.decode(t, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])["sid"]
+    assert sid(nuevo["access_token"]) == sid(token)
+
+
+@pytest.mark.asyncio
+async def test_una_sesion_de_antes_de_la_regla_la_toma_el_primer_telefono_que_abre_la_app(client, db_session):
+    user = await _usuario(db_session, "PACIENTE")  # sin sesión vigente, como las cuentas de antes
+    telefono_a = _cabecera(user, timedelta(days=30))  # tokens sin `sid`
+    telefono_b = _cabecera(user, timedelta(days=30))
+    assert (await client.get("/users/me", headers=telefono_b)).status_code == 200
+
+    renovado = await client.post("/login/refresh-token", headers=telefono_a)
+
+    assert renovado.status_code == 200, renovado.text
+    nuevo_a = {"Authorization": f"Bearer {renovado.json()['access_token']}"}
+    assert (await client.get("/users/me", headers=nuevo_a)).status_code == 200
+    res = await client.get("/users/me", headers=telefono_b)
+    assert res.status_code == 401
+    assert res.json()["detail"].startswith(OTRO_TELEFONO)
+
+
+@pytest.mark.asyncio
+async def test_el_personal_puede_tener_su_sesion_abierta_en_varios_equipos(client, db_session):
+    user = await _usuario(db_session, "REGISTRADOR")
+    primero = {"Authorization": f"Bearer {(await _ingresar(client, user)).json()['access_token']}"}
+    await _ingresar(client, user)
+
+    assert (await client.get("/users/me", headers=primero)).status_code == 200

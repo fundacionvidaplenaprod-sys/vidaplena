@@ -82,6 +82,7 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     email: Optional[EmailStr] = None
     sub: Optional[str] = None
+    sid: Optional[str] = None  # sesión del beneficiario (un teléfono a la vez)
 
 # ==========================================
 #   2. SCHEMAS DE UTILIDAD (ESTADOS/TIPOS)

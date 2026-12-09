@@ -40,6 +40,9 @@ class User(Base):
     # pero validado contra core.departamentos.DEPARTAMENTOS en la capa de API.
     depto_asignado = Column(String(80), nullable=True)
     last_login = Column(DateTime(timezone=True))
+    # Solo PACIENTE: la sesión abierta vigente (un teléfono a la vez). Cada ingreso la reemplaza y la sesión de
+    # cualquier otro teléfono deja de valer (ver security.nueva_sesion y deps.get_current_user).
+    session_id = Column(String(36), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
