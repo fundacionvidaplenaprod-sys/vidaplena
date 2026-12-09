@@ -302,6 +302,41 @@ describe('Login', () => {
     expect(await screen.findByText('panel')).toBeInTheDocument();
     expect(login).toHaveBeenCalledWith(expect.anything(), { soloBeneficiarios: false });
   });
+
+  it('en el navegador el beneficiario entra directo a su portal', async () => {
+    const login = vi.fn().mockResolvedValue({ role: 'PACIENTE' });
+    auth.value = { user: null, loading: false, login };
+    abrirLoginConDestinos();
+
+    ingresar();
+    expect(await screen.findByText('portal')).toBeInTheDocument();
+  });
+
+  // Entra a la página principal, toca «Iniciar sesión» y antes veía el formulario vacío: creía que su sesión se cerró.
+  it('con la sesión del beneficiario abierta no vuelve a pedir el ingreso: va a su portal', () => {
+    for (const standalone of [false, true]) {
+      usarTelefono(UA.android, { standalone });
+      auth.value = { user: { role: 'PACIENTE' }, loading: false, login: vi.fn() };
+      const { unmount } = abrirLoginConDestinos();
+      expect(screen.getByText('portal')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Correo Electrónico')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('mientras revisa la sesión guardada muestra el logo, no el formulario', () => {
+    auth.value = { user: null, loading: true, login: vi.fn() };
+    abrirLogin();
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando');
+    expect(screen.queryByLabelText('Correo Electrónico')).not.toBeInTheDocument();
+  });
+
+  it('el personal con sesión en el navegador sigue viendo el login (puede cambiar de cuenta)', () => {
+    auth.value = { user: { role: 'REGISTRADOR' }, loading: false, login: vi.fn() };
+    abrirLoginConDestinos();
+    expect(screen.getByLabelText('Correo Electrónico')).toBeInTheDocument();
+    expect(screen.queryByText('panel')).not.toBeInTheDocument();
+  });
 });
 
 describe('Pantallas del personal dentro de la app', () => {

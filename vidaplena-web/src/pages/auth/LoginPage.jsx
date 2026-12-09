@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 // 👇 AQUÍ ESTÁ LA CLAVE: Subimos 2 niveles (../../)
 import { useAuth } from '../../context/AuthContext';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Mail, Lock, LogIn } from 'lucide-react';
@@ -12,7 +12,8 @@ import logoVidaPlena from '../../assets/logo.png'; // Asegúrate que esta ruta s
 import { AUTOREGISTRO_HABILITADO } from '../../constants/features';
 import { AVISO_SESION } from '../../api/axios';
 import InstallAppPrompt from '../../components/pwa/InstallAppPrompt';
-import { SOLO_BENEFICIARIOS, isStandalone } from '../../utils/appMode';
+import { SOLO_BENEFICIARIOS, esBeneficiario, isStandalone } from '../../utils/appMode';
+import PantallaDeCarga from '../../components/ui/PantallaDeCarga';
 
 // Motivo por el que se cerró la sesión (vencida, cuenta desactivada…), que deja api/axios.js al volver al login.
 function leerAvisoSesion() {
@@ -40,7 +41,7 @@ export default function LoginPage() {
     // La app instalada es solo para beneficiarios: no muestra los accesos del personal ni los deja entrar.
     const enLaApp = isStandalone();
     const { register, handleSubmit, formState: { errors } } = useForm();
-    const { login } = useAuth();
+    const { login, user, loading } = useAuth();
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -57,10 +58,10 @@ export default function LoginPage() {
             setAvisoSesion('');
             setIsLoading(true);
             // En la app, una cuenta del personal no entra (AuthContext ni guarda su sesión).
-            await login(data, { soloBeneficiarios: enLaApp });
+            const cuenta = await login(data, { soloBeneficiarios: enLaApp });
 
-            // En la app, directo al portal; en el navegador, DashboardHome reparte a cada uno según su rol.
-            navigate(enLaApp ? '/mi-portal' : '/dashboard', { replace: true });
+            // El beneficiario, directo a su portal; el personal, al panel (DashboardHome lo reparte según su rol).
+            navigate(enLaApp || esBeneficiario(cuenta) ? '/mi-portal' : '/dashboard', { replace: true });
 
         } catch (error) {
             console.error("Error en Login:", error);
@@ -71,6 +72,11 @@ export default function LoginPage() {
             setIsLoading(false);
         }
     };
+
+    // Un beneficiario con la sesión abierta no vuelve a ver el formulario: si llega por «Iniciar sesión» de la página
+    // principal o por un acceso directo al login, va directo a su portal (si no, cree que su sesión se cerró).
+    if (loading) return <PantallaDeCarga />;
+    if (esBeneficiario(user)) return <Navigate to="/mi-portal" replace />;
 
     return (
         <div className="min-h-screen w-full flex font-sans bg-white">
