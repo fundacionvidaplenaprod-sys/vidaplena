@@ -58,5 +58,11 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Desde Node 25 el localStorage propio de Node tapa el de jsdom y queda indefinido en las pruebas.
+    poolOptions: {
+      forks: {
+        execArgv: Number(process.versions.node.split('.')[0]) >= 22 ? ['--no-experimental-webstorage'] : [],
+      },
+    },
   },
 })
